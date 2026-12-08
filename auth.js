@@ -1,51 +1,73 @@
 
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 
-const SUPABASE_URL = 'https://kclstclxuitwarvahzha.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_TzGvEjQvkJBP1qIf4WCrUQ_vU8VZ6-U';
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+);
 
+window.nookAuth = async function (mode, data) {
+    try {
+        if (mode === "signup") {
+            const { data: result, error } =
+                await supabaseClient.auth.signUp({
+                    email: data.email,
+                    password: data.password,
+                    options: {
+                        data: {
+                            full_name: data.fullname,
+                            username: data.username
+                        }
+                    }
+                });
 
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-window.nookDb = db; // chat.html uses the same connection
+            if (error) {
+                return {
+                    ok: false,
+                    message: error.message
+                };
+            }
 
-/* Called by the form in index.html. Always returns { ok: boolean, message: string } */
-window.nookAuth = async function (mode, v) {
-  try {
-    if (mode === 'signup') {
-      const username = v.username.toLowerCase();
+            return {
+                ok: true,
+                message: result.user?.identities?.length === 0
+                    ? "This email is already registered."
+                    : "Account created! Check your email for verification."
+            };
+        }
 
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-        return { ok: false, message: 'Username must be 3-20 characters: letters, numbers or underscore.' };
-      }
+        if (mode === "login") {
+            const { data: result, error } =
+                await supabaseClient.auth.signInWithPassword({
+                    email: data.email,
+                    password: data.password
+                });
 
-      // 1. Is the username free?
-      const check = await db.rpc('username_available', { u: username });
-      if (check.error) return { ok: false, message: check.error.message };
-      if (!check.data) return { ok: false, message: 'That username is taken. Try another one.' };
+            if (error) {
+                return {
+                    ok: false,
+                    message: error.message
+                };
+            }
 
-      // 2. Create the account. The database trigger saves name + username in "profiles".
-      const { data, error } = await db.auth.signUp({
-        email: v.email,
-        password: v.password,
-        options: { data: { full_name: v.fullname, username: username } }
-      });
-      if (error) return { ok: false, message: error.message };
+            return {
+                ok: true,
+                message: "Login successful! Welcome back."
+            };
+        }
 
-      // If "Confirm email" is ON in Supabase, there is no session yet.
-      if (!data.session) {
-        return { ok: true, message: 'Account created. Check your email to confirm, then log in.' };
-      }
-      window.location.href = 'chat.html';
-      return { ok: true, message: 'Account created. Opening your chats...' };
+        return {
+            ok: false,
+            message: "Invalid authentication mode."
+        };
+
+    } catch (error) {
+        console.error("Nook authentication error:", error);
+
+        return {
+            ok: false,
+            message: "Unable to connect to Supabase. Check your project URL, API key and internet connection."
+        };
     }
-
-    // Log in
-    const { error } = await db.auth.signInWithPassword({ email: v.email, password: v.password });
-    if (error) return { ok: false, message: 'Wrong email or password.' };
-
-    window.location.href = 'chat.html';
-    return { ok: true, message: 'Logged in. Opening your chats...' };
-
-  } catch (err) {
-    return { ok: false, message: 'Could not reach the server. Check your internet and keys.' };
-  }
 };
